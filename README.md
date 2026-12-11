@@ -22,21 +22,21 @@ AI agents frequently fail on Huawei Cloud documentation due to:
 ### Claude Code
 
 ```bash
-git clone <repo-url> ~/.claude/skills/hwc-docs
+git clone https://github.com/araujoviana/hwc-docs-skill.git ~/.claude/skills/hwc-docs
 cd ~/.claude/skills/hwc-docs && bun install
 ```
 
 ### Antigravity (`agy`)
 
 ```bash
-git clone <repo-url> ~/.gemini/config/skills/hwc-docs
+git clone https://github.com/araujoviana/hwc-docs-skill.git ~/.gemini/config/skills/hwc-docs
 cd ~/.gemini/config/skills/hwc-docs && bun install
 ```
 
 ### Both Claude Code and Antigravity (single source of truth)
 
 ```bash
-git clone <repo-url> ~/.gemini/config/skills/hwc-docs
+git clone https://github.com/araujoviana/hwc-docs-skill.git ~/.gemini/config/skills/hwc-docs
 cd ~/.gemini/config/skills/hwc-docs && bun install
 ln -sfn ~/.gemini/config/skills/hwc-docs ~/.claude/skills/hwc-docs
 ```
