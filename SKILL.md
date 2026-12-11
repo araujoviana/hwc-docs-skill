@@ -22,10 +22,10 @@ Never guess `support.huaweicloud.com` URLs or cite Huawei Cloud limits from memo
 
 ## CLI Usage
 
-Invoke via Bun (cached reads in `/tmp/hwc-docs-cache` work offline; cache misses need network). Run `--help` for all flags:
+Invoke via Bun using `scripts/hwc-docs.ts` inside this skill's directory (typically `~/.gemini/config/skills/hwc-docs` or `~/.claude/skills/hwc-docs`). Cached reads in `/tmp/hwc-docs-cache` work offline; cache misses need network. Run `--help` for all flags:
 
 ```bash
-CLI=/home/pangubot/.gemini/config/skills/hwc-docs/scripts/hwc-docs.ts
+CLI=<skill-dir>/scripts/hwc-docs.ts
 bun run "$CLI" --help
 ```
 
