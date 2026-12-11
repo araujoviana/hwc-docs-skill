@@ -1,0 +1,19 @@
+{
+  "name": "hwc-docs",
+  "version": "1.0.0",
+  "description": "Reliable TypeScript CLI for discovering, searching, verifying, and reading official Huawei Cloud documentation",
+  "type": "module",
+  "scripts": {
+    "cli": "bun run scripts/hwc-docs.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "turndown": "^7.2.0",
+    "turndown-plugin-gfm": "^1.0.2"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/turndown": "^5.0.5"
+  }
+}
