@@ -109,6 +109,7 @@ export async function loadToc(
   const tocUrl = getTocUrl(serviceCode, locale);
   const res = await fetchText(tocUrl, locale, {
     ttlMs: DEFAULT_TOC_TTL_MS,
+    timeoutMs: 45_000,
     ...options,
   });
 

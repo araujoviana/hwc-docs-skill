@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "cli": "bun run scripts/hwc-docs.ts",
-    "test": "bun test"
+    "test": "bun test",
+    "smoke": "bun run scripts/live-smoke.ts"
   },
   "dependencies": {
     "cheerio": "^1.0.0",
