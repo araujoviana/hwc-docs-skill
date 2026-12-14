@@ -188,13 +188,11 @@ export async function loadCatalog(
   return parseCatalogJson(res.body, locale);
 }
 
-export function searchServices(
+function scoreServices(
   catalog: ServiceEntry[],
   query: string,
-  limit = 15,
-): ServiceEntry[] {
+): Array<{ svc: ServiceEntry; score: number; nameScore: number }> {
   const q = query.trim().toLowerCase();
-  if (!q) return catalog.slice(0, limit);
 
   const compact = q.replace(/[^a-z0-9]/g, "");
   const aliasCodes = new Set<string>(SERVICE_ALIASES[compact] ?? []);
@@ -204,7 +202,7 @@ export function searchServices(
     for (const c of SERVICE_ALIASES[tc] ?? []) aliasCodes.add(c);
   }
 
-  const scored = catalog
+  return catalog
     .map((svc) => {
       const code = svc.code.toLowerCase();
       const title = svc.title.toLowerCase();
@@ -222,18 +220,33 @@ export function searchServices(
 
       for (const tok of tokens) {
         if (code === tok) score += 80;
-        else if (code.includes(tok)) score += 35;
+        // Short Latin words ("de", "to") appear inside unrelated names.
+        if (/^[a-z0-9]{1,2}$/.test(tok)) continue;
+        if (code !== tok && code.includes(tok)) score += 35;
         if (title.includes(tok)) score += 45;
+      }
+      const nameScore = score;
+      for (const tok of tokens) {
+        if (/^[a-z0-9]{1,2}$/.test(tok)) continue;
         if (desc.includes(tok)) score += 15;
         if (cat.includes(tok)) score += 10;
       }
 
-      return { svc, score };
+      return { svc, score, nameScore };
     })
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score || a.svc.code.localeCompare(b.svc.code));
+}
 
-  return scored.slice(0, limit).map((item) => item.svc);
+export function searchServices(
+  catalog: ServiceEntry[],
+  query: string,
+  limit = 15,
+): ServiceEntry[] {
+  if (!query.trim()) return catalog.slice(0, limit);
+  return scoreServices(catalog, query)
+    .slice(0, limit)
+    .map((item) => item.svc);
 }
 
 export function extractServiceCodeFromUri(uri: string): string | null {
@@ -256,9 +269,9 @@ export function resolveServiceCode(
     };
   }
 
-  const matches = searchServices(catalog, input, 1);
-  if (matches.length > 0) {
-    const top = matches[0];
+  // Resolve only on the service's name, code or alias: a word in a description is too weak.
+  const top = scoreServices(catalog, input).find((m) => m.nameScore > 0)?.svc;
+  if (top) {
     return {
       code: extractServiceCodeFromUri(top.uri) || top.code,
       service: top,

@@ -16,6 +16,10 @@ export interface TocEntry {
   handbookName: string;
   level: number;
   breadcrumbs: string[];
+  /** Region prefix of a secondary regional manual, e.g. "ae-ad-1"; absent for the main manual. */
+  region?: string;
+  /** Main-manual page listing the service's limits, such as "Notes and Constraints". */
+  isLimitsPage?: boolean;
 }
 
 export interface HandbookSummary {

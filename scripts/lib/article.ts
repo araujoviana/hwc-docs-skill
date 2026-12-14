@@ -1,7 +1,8 @@
 import * as cheerio from "cheerio";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
-import { DEFAULT_ARTICLE_TTL_MS, fetchText } from "./client.ts";
+import { DEFAULT_ARTICLE_TTL_MS, assertDocUrl, fetchText } from "./client.ts";
+import { normalizeTables, restoreTableTokens } from "./tables.ts";
 import type {
   ArticleLink,
   ArticleResult,
@@ -174,7 +175,7 @@ export function parseArticleHtml(
   // Strip noise elements.
   $root
     .find(
-      "script, style, noscript, iframe, .updateTime, .help-detail-feedback, .doc-bottom-feedback, .relevant-content, .help-view-share, .share-content, .help-view-pdf, .copy-btn, .code-copy, .copied, .copy-tip, .doc-tips, #helpAdDiv",
+      "script, style, noscript, iframe, .updateTime, .help-detail-feedback, .doc-bottom-feedback, .relevant-content, .help-view-share, .share-content, .share-item, .help-view-pdf, .copy-btn, .code-copy, .copied, .copy-tip, .doc-tips, #helpAdDiv",
     )
     .remove();
 
@@ -213,28 +214,11 @@ export function parseArticleHtml(
       $el.replaceWith(`<blockquote>${inner}</blockquote>`);
     });
 
-  // Normalize table cells so multiline <p>, <div>, or <pre> inside <td>/<th> doesn't break GFM tables.
-  $root.find("td, th").each((_, cell) => {
-    const $cell = $clean(cell);
-    $cell.find("pre").each((__, pre) => {
-      const $pre = $clean(pre);
-      const codeText = $pre.text().replace(/\s+/g, " ").trim();
-      $pre.replaceWith(`<code>${codeText}</code>`);
-    });
-    $cell.find("p, div").each((__, block) => {
-      const $b = $clean(block);
-      $b.replaceWith(`${$b.html() || ""}<br>`);
-    });
-    const normalized = ($cell.html() || "")
-      .replace(/(<br\s*\/?>\s*)+$/gi, "")
-      .replace(/\s*\n\s*/g, " ")
-      .trim();
-    $cell.html(normalized);
-  });
+  // Rebuild tables so merged cells, lists and line breaks survive GFM conversion.
+  normalizeTables($clean, $root);
 
   const td = createTurndown();
-  let markdown = td
-    .turndown($root.html() || "")
+  let markdown = restoreTableTokens(td.turndown($root.html() || ""))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
@@ -270,11 +254,13 @@ export async function readArticle(
   url: string,
   options: FetchOptions & { section?: string; maxChars?: number } = {},
 ): Promise<ArticleResult> {
+  assertDocUrl(url);
   const locale = detectLocaleFromUrl(url);
   const res = await fetchText(url, locale, {
     ttlMs: DEFAULT_ARTICLE_TTL_MS,
     ...options,
   });
+  assertDocUrl(res.finalUrl);
 
   if (res.status !== 200) {
     throw new Error(
@@ -294,10 +280,12 @@ export async function verifyUrl(
 ): Promise<VerifyResult> {
   const locale = detectLocaleFromUrl(url);
   try {
+    assertDocUrl(url);
     const res = await fetchText(url, locale, {
       ttlMs: DEFAULT_ARTICLE_TTL_MS,
       ...options,
     });
+    assertDocUrl(res.finalUrl);
     if (res.status !== 200) {
       return {
         url,

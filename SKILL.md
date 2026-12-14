@@ -45,10 +45,22 @@ bun run "$CLI" --help
    bun run "$CLI" read "https://support.huaweicloud.com/intl/en-us/usermanual-cce/cce_10_0342.html"
    bun run "$CLI" batch "<url1>" "<url2>" [--out-dir ./docs]
    ```
-4. **Verify external URLs** before citing:
+4. **Verify documentation URLs** you got elsewhere before citing (other sites are rejected):
    ```bash
    bun run "$CLI" verify "https://support.huaweicloud.com/intl/en-us/ecs/index.html"
    ```
+
+### Before Citing a Number
+
+Search matches page titles and paths, not page text, so the top hit can be a plausible page that does not answer the question.
+
+- **Limits and quotas:** start with the hit tagged `[MAIN LIMITS PAGE]` (usually "Notes and Constraints"). Subject-specific limits may be in a specifications page instead.
+- **Region:** a hit tagged `[REGIONAL MANUAL: ...]` applies to that region and is often older. Use it only if the customer is in that region, or say so in the citation.
+- **Product and engine:** check which product, engine or edition the table is for. The RDS connections FAQ, for example, lists default values for MySQL only.
+- **Not found:** if no page states the value, say that. Account quotas often appear only in the console.
+- **Date:** give the URL and `Last Updated` date with the number.
+
+In tables, a value that was one merged cell on the site is repeated in every row or column it covers.
 
 ## Quick Reference
 

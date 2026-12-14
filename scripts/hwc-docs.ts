@@ -211,10 +211,17 @@ async function main(): Promise<void> {
         handbookCode: string;
         handbookName: string;
         breadcrumbs: string[];
+        region?: string;
+        isLimitsPage?: boolean;
       }> = [];
 
       for (const svcInput of serviceInputs) {
         const resolved = resolveServiceCode(catalog, svcInput);
+        if (resolved.service && resolved.code !== svcInput.toLowerCase()) {
+          console.error(
+            `Note: "${svcInput}" resolved to ${resolved.code} (${resolved.service.title}).`,
+          );
+        }
         const { entries } = await loadToc(resolved.code, locale, { noCache });
 
         if (!query && !values.handbook && serviceInputs.length === 1) {
@@ -264,6 +271,8 @@ async function main(): Promise<void> {
             handbookCode: h.handbookCode,
             handbookName: h.handbookName,
             breadcrumbs: h.breadcrumbs,
+            region: h.region,
+            isLimitsPage: h.isLimitsPage,
           });
         }
       }
@@ -285,7 +294,12 @@ async function main(): Promise<void> {
         `Top ${trimmed.length} verified page(s) for "${query || values.handbook}" in ${serviceArg} (lang=${locale}):\n`,
       );
       for (const m of trimmed) {
-        console.log(`- **${m.title}**`);
+        const tag = m.region
+          ? ` [REGIONAL MANUAL: ${m.region}, limits may differ]`
+          : m.isLimitsPage
+            ? " [MAIN LIMITS PAGE]"
+            : "";
+        console.log(`- **${m.title}**${tag}`);
         console.log(`  - Path: ${m.breadcrumbs.join(" > ")}`);
         console.log(`  - URL: ${m.url}`);
       }

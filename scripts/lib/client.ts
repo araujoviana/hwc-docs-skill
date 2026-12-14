@@ -31,6 +31,25 @@ function cacheKey(url: string): string {
   return createHash("sha256").update(url).digest("hex").slice(0, 24);
 }
 
+/** Only official documentation pages can be read or verified as a citation. */
+export function assertDocUrl(url: string): void {
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(url);
+  } catch {
+    // Reported below.
+  }
+  if (
+    !parsed ||
+    !/^https?:$/.test(parsed.protocol) ||
+    parsed.hostname !== "support.huaweicloud.com"
+  ) {
+    throw new Error(
+      `Not an official documentation page: ${url}. Only https://support.huaweicloud.com/ is supported.`,
+    );
+  }
+}
+
 export function getBasePath(locale: Locale): string {
   switch (locale) {
     case "en":

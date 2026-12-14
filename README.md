@@ -63,6 +63,12 @@ bun run scripts/hwc-docs.ts verify "https://support.huaweicloud.com/intl/en-us/e
 
 Supported locales via `--lang`: `en` (intl English, default), `cn` (China mainland Chinese, fastest updates), `zh` (intl Chinese), `pt` (intl Brazilian Portuguese).
 
+## Behaviour to Know
+
+- Merged table cells are repeated in every row and column they cover, so values stay under the right header.
+- Questions about limits list the service's main limits page first. Regional manuals are labelled and ranked lower unless the query names the region.
+- Unknown services, and URLs outside `support.huaweicloud.com`, return an error and a non-zero exit code.
+
 ## Tests
 
 ```bash

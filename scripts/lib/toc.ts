@@ -13,6 +13,32 @@ export function getTocUrl(serviceCode: string, locale: Locale): string {
   return `${base}/${serviceCode.toLowerCase()}/v3_support_leftmenu_fragment.html`;
 }
 
+// Regional copies carry the region in the handbook segment: /ae-ad-1-usermanual-kafka/...
+const REGION_SEGMENT = /^([a-z]+(?:-[a-z]+)+-\d+)-/i;
+const LIMITS_WORD = /constraint|restriction|limitation|quota|restriç|limitaç|cota|约束|限制|配额/i;
+// The whole title must be generic: "Command Restrictions" is about commands, not service limits.
+const GENERIC_TITLE =
+  /^(?:(?:notes|usage|service|description|constraints?|restrictions?|limitations?|quotas?|and|observações|notas|uso|serviço|restrições|limitações|cotas?|e|de|do)(?:\s+|$))+$|^(?:使用|服务|配额|约束|限制|说明|条件|与|和|及)+$/i;
+const LIMITS_QUERY =
+  /(?<![a-z])(?:max|maximum|min|minimum|largest|limits?|limitations?|quotas?|constraints?|restrictions?|limites?|cotas?)(?![a-z])|m[áa]xim|m[íi]nim|restriç|limitaç|约束|限制|配额|最大|最小|上限/i;
+const REGION_QUERY: Array<[RegExp, string]> = [
+  [/abu\s*dhabi/i, "ae-ad"],
+  [/kuala\s*lumpur/i, "my-kualalumpur"],
+  [/ankara/i, "tr-central"],
+  [/\bally\b/i, "ally"],
+];
+const STOPWORDS = new Set(["the", "an", "of", "for", "to", "in", "on", "is", "per", "and", "de", "do", "da", "por", "um"]);
+const MAX_LIMITS_PAGES = 2;
+
+function handbookSegment(url: string): string {
+  try {
+    const parts = new URL(url).pathname.split("/").filter(Boolean);
+    return (parts[0] === "intl" ? parts[2] : parts[0]) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function normalizeUrl(raw: string | undefined, locale: Locale): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
@@ -62,6 +88,12 @@ export function parseTocHtml(html: string, locale: Locale): TocEntry[] {
           level,
           breadcrumbs: currentBreadcrumbs,
         };
+        const segment = handbookSegment(url);
+        const region = segment.match(REGION_SEGMENT)?.[1];
+        if (region) entry.region = region;
+        if (segment.startsWith("productdesc-") && LIMITS_WORD.test(title) && GENERIC_TITLE.test(title)) {
+          entry.isLimitsPage = true;
+        }
 
         const existingIdx = seen.get(url);
         if (existingIdx === undefined) {
@@ -106,6 +138,11 @@ export async function loadToc(
   locale: Locale = "en",
   options: FetchOptions = {},
 ): Promise<{ tocUrl: string; entries: TocEntry[]; fromCache: boolean }> {
+  if (!/^[a-z0-9_-]+$/i.test(serviceCode)) {
+    throw new Error(
+      `No Huawei Cloud service matches "${serviceCode}". Run "services <query>" to find the official service code.`,
+    );
+  }
   const tocUrl = getTocUrl(serviceCode, locale);
   const res = await fetchText(tocUrl, locale, {
     ttlMs: DEFAULT_TOC_TTL_MS,
@@ -120,6 +157,12 @@ export async function loadToc(
   }
 
   const entries = parseTocHtml(res.body, locale);
+  // Huawei Cloud answers HTTP 200 with an empty menu for service codes that do not exist.
+  if (entries.length === 0) {
+    throw new Error(
+      `Service "${serviceCode}" has no documentation in ${locale}. Run "services <query>" to find the official service code.`,
+    );
+  }
   return { tocUrl, entries, fromCache: res.fromCache };
 }
 
@@ -164,7 +207,10 @@ export function searchToc(
     return pool.slice(0, limit);
   }
 
-  const tokens = q.split(/[\s/_,.-]+/).filter((t) => t.length >= 2);
+  const allTokens = q.split(/[\s/_,.-]+/).filter((t) => t.length >= 2);
+  const meaningful = allTokens.filter((t) => !STOPWORDS.has(t));
+  const tokens = meaningful.length > 0 ? meaningful : allTokens;
+  const wantedRegion = REGION_QUERY.find(([re]) => re.test(q))?.[1];
   if (tokens.length === 0) {
     return pool.slice(0, limit);
   }
@@ -208,22 +254,11 @@ export function searchToc(
         score += 80;
       }
 
-      // Penalize secondary regional mirror handbooks ("More Documents > ... (Region)")
-      // unless the user's query explicitly mentions a region.
-      const isSecondaryMirror =
-        entry.breadcrumbs[0]?.toLowerCase() === "more documents" ||
-        /\([^)]*region\)/i.test(path);
-      const queryMentionsRegion =
-        /\b(region|abu\s*dhabi|kuala\s*lumpur|hong\s*kong|singapore|sao\s*paulo|mexico|chile|turkey|egypt|ireland|johannesburg|riyadh)\b/i.test(
-          q,
-        );
-
+      // Regional copies can be older and describe other limits, so the main manual comes first
+      // unless the query names that region.
       if (score > 0) {
-        if (isSecondaryMirror && !queryMentionsRegion) {
-          score -= 40;
-        } else {
-          score += Math.min(entry.level, 5);
-        }
+        if (wantedRegion && entry.region?.startsWith(wantedRegion)) score += 300;
+        else if (!entry.region) score += Math.min(entry.level, 5);
       }
 
       return { entry, score, matchedTokens };
@@ -236,5 +271,25 @@ export function searchToc(
         a.entry.title.length - b.entry.title.length,
     );
 
-  return scored.slice(0, limit).map((item) => item.entry);
+  // A regional page still beats main-manual pages that match fewer of the words asked for.
+  const bestMainMatch = Math.max(
+    0,
+    ...scored.filter((i) => !i.entry.region).map((i) => i.matchedTokens),
+  );
+  for (const item of scored) {
+    const requested = wantedRegion && item.entry.region?.startsWith(wantedRegion);
+    if (item.entry.region && !requested && item.matchedTokens <= bestMainMatch) item.score *= 0.5;
+  }
+  scored.sort((a, b) => b.score - a.score);
+
+  const ranked = scored.map((item) => item.entry);
+  if (!LIMITS_QUERY.test(q) || wantedRegion) return ranked.slice(0, limit);
+
+  // Limits often live in a table on a page whose title does not mention the subject,
+  // so title search alone cannot find them.
+  const limitsPages = [
+    ...ranked.filter((e) => e.isLimitsPage),
+    ...pool.filter((e) => e.isLimitsPage && !ranked.includes(e)),
+  ].slice(0, MAX_LIMITS_PAGES);
+  return [...limitsPages, ...ranked.filter((e) => !limitsPages.includes(e))].slice(0, limit);
 }
